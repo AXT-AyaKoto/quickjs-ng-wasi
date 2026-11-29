@@ -9,6 +9,7 @@ ES Module 専用・仮想 FS 向けカスタムモジュールローダー付き
 > なお、使用ツール・モデルは以下のとおりです。
 >
 > - Cursor: Grok 4.7
+> - Antigravity IDE: Gemini 4 Neon, Gemini 4 Hydrogen
 
 ## License
 
@@ -51,6 +52,9 @@ qjs.wasm --shim-dir shim-directory entrypoint.js
 
 ### How to build
 
+> [!NOTE]
+> バージョンごとのビルド成果物は[GitHub Releases](https://github.com/AXT-AyaKoto/quickjs-ng-wasi/releases)からダウンロードすることもできます。
+
 事前に[WASI SDK](https://github.com/webassembly/wasi-sdk)(`wasi-sdk`)を当該GitHub Releasesからダウンロードして展開してください。  
 WASI SDKのパスを`/path/to/wasi-sdk`として、以下のコマンドで手動ビルドできます。
 
@@ -61,5 +65,12 @@ WASI_SDK_PATH=/path/to/wasi-sdk ./scripts/build.sh
 
 ビルド成果物は`dist/qjs.wasm`, `dist/qjs.wasm.sha256`の2ファイルです。
 
-> [!NOTE]
-> バージョンごとのビルド成果物は[GitHub Releases](https://github.com/AXT-AyaKoto/quickjs-ng-wasi/releases)からダウンロードすることもできます。
+#### Option: WASM Bridge
+
+ホスト側の WebAssembly ランタイムへ橋渡しする `WebAssembly` グローバル API（`host_wasm` import）を有効にする場合は、`ENABLE_HOST_WASM=ON` を指定してビルドします。
+
+```sh
+WASI_SDK_PATH=/path/to/wasi-sdk ENABLE_HOST_WASM=ON ./scripts/build.sh
+```
+
+この場合、ビルド成果物は`dist/qjs-host-wasm.wasm`, `dist/qjs-host-wasm.wasm.sha256`になります。

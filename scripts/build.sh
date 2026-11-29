@@ -1,11 +1,28 @@
 #!/usr/bin/env bash
-# Build dist/qjs.wasm for WASI preview 1 with wasi-sdk.
+# Build dist/qjs.wasm (or dist/qjs-host-wasm.wasm with ENABLE_HOST_WASM=ON)
+# for WASI preview 1 with wasi-sdk.
 # wasm32-wasip1 is the current target name; older SDKs still call it wasm32-wasi.
 # Requires WASI_SDK_PATH. Works on Linux and macOS.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+ENABLE_HOST_WASM="${ENABLE_HOST_WASM:-OFF}"
+case "$(printf '%s' "$ENABLE_HOST_WASM" | tr '[:upper:]' '[:lower:]')" in
+    off|0|false|no|"")
+        HOST_WASM=0
+        OUT_NAME="qjs.wasm"
+        ;;
+    on|1|true|yes)
+        HOST_WASM=1
+        OUT_NAME="qjs-host-wasm.wasm"
+        ;;
+    *)
+        echo "Invalid ENABLE_HOST_WASM value: $ENABLE_HOST_WASM (expected ON or OFF)" >&2
+        exit 1
+        ;;
+esac
 
 if [[ -z "${WASI_SDK_PATH:-}" ]]; then
     echo "WASI_SDK_PATH is not set" >&2
@@ -87,9 +104,10 @@ objs=()
 compile() {
     local src="$1"
     local obj="$2"
+    shift 2
     if [[ ! -f "$obj" || "$src" -nt "$obj" ]]; then
         echo "cc $src"
-        "$CC" "${CFLAGS[@]}" -c "$src" -o "$obj"
+        "$CC" "${CFLAGS[@]}" "$@" -c "$src" -o "$obj"
     fi
     objs+=("$obj")
 }
@@ -99,17 +117,29 @@ compile "$ROOT/vendor/quickjs/libregexp.c" "$ROOT/build/libregexp.o"
 compile "$ROOT/vendor/quickjs/libunicode.c" "$ROOT/build/libunicode.o"
 compile "$ROOT/vendor/quickjs/quickjs.c" "$ROOT/build/quickjs.o"
 compile "$ROOT/vendor/quickjs/quickjs-libc.c" "$ROOT/build/quickjs-libc.o"
-compile "$ROOT/src/main.c" "$ROOT/build/main.o"
 
-echo "ld dist/qjs.wasm ($TARGET)"
-"$CC" "${LDFLAGS[@]}" -o "$ROOT/dist/qjs.wasm" "${objs[@]}" "${LIBS[@]}"
+if [[ "$HOST_WASM" -eq 1 ]]; then
+    if [[ "$ROOT/src/host_wasm.h" -nt "$ROOT/build/main-host-wasm.o" ]]; then
+        rm -f "$ROOT/build/main-host-wasm.o"
+    fi
+    if [[ "$ROOT/src/host_wasm.h" -nt "$ROOT/build/host_wasm.o" ]]; then
+        rm -f "$ROOT/build/host_wasm.o"
+    fi
+    compile "$ROOT/src/main.c" "$ROOT/build/main-host-wasm.o" -DENABLE_HOST_WASM -Wall -Wextra -Wno-unused-parameter
+    compile "$ROOT/src/host_wasm.c" "$ROOT/build/host_wasm.o" -DENABLE_HOST_WASM -Wall -Wextra -Wno-unused-parameter
+else
+    compile "$ROOT/src/main.c" "$ROOT/build/main.o" -Wall -Wextra -Wno-unused-parameter
+fi
+
+echo "ld dist/$OUT_NAME ($TARGET)"
+"$CC" "${LDFLAGS[@]}" -o "$ROOT/dist/$OUT_NAME" "${objs[@]}" "${LIBS[@]}"
 
 (
     cd "$ROOT/dist"
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum qjs.wasm > qjs.wasm.sha256
+        sha256sum "$OUT_NAME" > "${OUT_NAME}.sha256"
     else
-        shasum -a 256 qjs.wasm > qjs.wasm.sha256
+        shasum -a 256 "$OUT_NAME" > "${OUT_NAME}.sha256"
     fi
 )
-cat "$ROOT/dist/qjs.wasm.sha256"
+cat "$ROOT/dist/${OUT_NAME}.sha256"

@@ -5,6 +5,9 @@
 
 #include "quickjs.h"
 #include "quickjs-libc.h"
+#ifdef ENABLE_HOST_WASM
+#include "host_wasm.h"
+#endif
 
 /* Wasm linear-memory stack is 128 MiB, set with
    -Wl,-z,stack-size=134217728. Stay under that so deep JS recursion raises
@@ -235,6 +238,12 @@ int main(int argc, char **argv)
         fprintf(stderr, "qjs: cannot register built-in modules\n");
         goto done;
     }
+#ifdef ENABLE_HOST_WASM
+    if (js_init_host_wasm(ctx) < 0) {
+        fprintf(stderr, "qjs: cannot initialize host WebAssembly bridge\n");
+        goto done;
+    }
+#endif
 
     /* js_module_loader's signature includes import attributes, so the
        attributes-aware setter is the one that can call it directly.

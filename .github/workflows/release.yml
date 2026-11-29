@@ -29,8 +29,11 @@ jobs:
           test -x "$sdk/bin/clang"
           echo "WASI_SDK_PATH=$sdk" >> "$GITHUB_ENV"
 
-      - name: Build qjs.wasm
-        run: scripts/build.sh
+      - name: Build qjs.wasm and qjs-host-wasm.wasm
+        run: |
+          set -euo pipefail
+          scripts/build.sh
+          ENABLE_HOST_WASM=ON scripts/build.sh
 
       - name: Install wasmtime
         run: |
@@ -38,11 +41,19 @@ jobs:
           curl -fsSL https://wasmtime.dev/install.sh | bash
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Smoke test
         run: |
           set -euo pipefail
           wasmtime --dir test::/ dist/qjs.wasm --shim-dir /shims /smoke.js | tee smoke.out
           grep -q "smoke ok" smoke.out
+
+      - name: Host Wasm bridge test
+        run: node test/host-wasm.test.mjs
 
       - name: Upload release assets
         if: github.event_name == 'release'
@@ -51,4 +62,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" dist/qjs.wasm dist/qjs.wasm.sha256 --clobber
+          gh release upload "$RELEASE_TAG" \
+            dist/qjs.wasm dist/qjs.wasm.sha256 \
+            dist/qjs-host-wasm.wasm dist/qjs-host-wasm.wasm.sha256 \
+            --clobber
