@@ -74,3 +74,5 @@ WASI_SDK_PATH=/path/to/wasi-sdk ENABLE_HOST_WASM=ON ./scripts/build.sh
 ```
 
 この場合、ビルド成果物は`dist/qjs-host-wasm.wasm`, `dist/qjs-host-wasm.wasm.sha256`になります。
+
+ホスト側ブリッジ（`host_wasm` import module）の仕様と実装方法は [docs/host-wasm.md](docs/host-wasm.md) を参照してください。
