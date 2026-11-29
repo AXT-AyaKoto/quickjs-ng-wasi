@@ -215,6 +215,28 @@ function createHostWasmBridge(getMemory) {
     return { imports, handles };
 }
 
+/* Workaround for nodejs/node#46777 & #53087 on x86_64 Linux (Node 22):
+   Wrapping WASI import functions avoids V8 direct Wasm-to-FastCallback calls
+   (where uvwasi allocations via AdjustAmountOfExternalAllocatedMemory can
+   trigger GC mid-fast-call and segfault), forcing the GC-safe SlowCallback path.
+   Converting number args with `>>> 0` also avoids Node 22 SlowCallback's
+   IsUint32 check rejecting high-bit i32 values. */
+function getSafeWasiImportObject(wasi) {
+    const raw = wasi.getImportObject();
+    const out = {};
+    for (const [nsName, ns] of Object.entries(raw)) {
+        const wrappedNs = {};
+        for (const [fnName, fn] of Object.entries(ns)) {
+            wrappedNs[fnName] =
+                typeof fn === "function"
+                    ? (...args) => fn(...args.map((a) => (typeof a === "number" ? a >>> 0 : a)))
+                    : fn;
+        }
+        out[nsName] = wrappedNs;
+    }
+    return out;
+}
+
 async function runQjs(wasmModule, scriptArg, extraImports = {}) {
     const wasi = new WASI({
         version: "preview1",
@@ -224,7 +246,7 @@ async function runQjs(wasmModule, scriptArg, extraImports = {}) {
     });
 
     const instance = await WebAssembly.instantiate(wasmModule, {
-        ...wasi.getImportObject(),
+        ...getSafeWasiImportObject(wasi),
         ...extraImports,
     });
     const exitCode = wasi.start(instance);
@@ -275,7 +297,7 @@ async function runQjs(wasmModule, scriptArg, extraImports = {}) {
             returnOnExit: true,
         });
         instanceRef = await WebAssembly.instantiate(qjsHostMod, {
-            ...wasi.getImportObject(),
+            ...getSafeWasiImportObject(wasi),
             host_wasm: bridge.imports,
         });
         const exitCode = wasi.start(instanceRef);
@@ -293,7 +315,7 @@ async function runQjs(wasmModule, scriptArg, extraImports = {}) {
             returnOnExit: true,
         });
         instanceRef = await WebAssembly.instantiate(qjsHostMod, {
-            ...wasi.getImportObject(),
+            ...getSafeWasiImportObject(wasi),
             host_wasm: bridge.imports,
         });
         const exitCode = wasi.start(instanceRef);
